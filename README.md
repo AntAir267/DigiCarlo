@@ -22,7 +22,7 @@ of shots can be given a date of its own instead.
 
 ```bash
 ./packaging/build-deb.sh
-sudo apt install ./packaging/digicarlo_1.5.1-1_all.deb
+sudo apt install ./packaging/digicarlo_1.5.2-1_all.deb
 ```
 
 That brings in what it needs — `exiftool` to write dates, `ffmpeg` to remux
@@ -233,7 +233,7 @@ counter shows how many shots are waiting, and START puts them in the library
 | CHECK CARD | Reads every file on the card to its last byte, and looks in the kernel's log for read errors |
 | EJECT | Unmounts the card and powers off the reader, so it can be pulled out |
 | ERASE CARD | Empties the card for next time -- only when every file on it has a copy in the archive, compared byte for byte, and otherwise nothing |
-| SYNC | Asks Syncthing whether the phone is connected and how much of the library it has |
+| SYNC | Asks Syncthing whether the phone is connected and how much of the library it has. If the phone gets it from another machine, name that one as `relay` under `[syncthing]` in the settings (as ssh knows it) to see both steps |
 | LIBRARY | Opens the library folder |
 
 | At the board | What it does |

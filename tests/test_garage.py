@@ -14,6 +14,7 @@ import http.server
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import threading
@@ -223,6 +224,48 @@ class SyncthingTests(unittest.TestCase):
         self.assertTrue(syncthing.rescan(self.library, config=cfg))
         self.assertIn(("POST", "/rest/db/scan", {"folder": "pixel-backup"}), FakeSyncthing.calls)
         self.assertFalse(syncthing.rescan("/somewhere/else", config=cfg))
+
+    def relay(self, said, code=0, err=""):
+        def run(cmd, **kw):
+            self.asked = (cmd, kw["input"])
+            return subprocess.CompletedProcess(cmd, code, said, err)
+        return run
+
+    def test_the_relay_is_asked_about_the_phone(self):
+        st = syncthing.library_status(self.library, config=syncthing.Config(self.cfg))
+        peer = {"connected": True, "last_seen": "2026-12-27T10:00:00-07:00",
+                "need_items": 0, "need_bytes": 0, "completion": 100}
+        said = json.dumps({"me": PIXEL, "peers": [
+            dict(peer, id=ME, name="Penguin-360"),
+            dict(peer, id="PHONE", name="Phone", completion=96.4, need_items=5)]})
+        itself, onward = syncthing.relay_status("box", st, run=self.relay("banner\n" + said))
+        self.assertIs(itself, st.peers[0])
+        self.assertEqual([(p.name, p.need_items) for p in onward], [("Phone", 5)])
+        self.assertEqual(self.asked[0][-2], "box")
+        self.assertNotIn("sekrit", self.asked[1])
+
+    def test_what_the_relay_runs(self):
+        """The program sent over, run here against the fake Syncthing."""
+        st = syncthing.library_status(self.library, config=syncthing.Config(self.cfg))
+        syncthing.relay_status("box", st, run=self.relay('{"me": "X", "peers": []}'))
+        conf = os.path.join(self.tmp, "home", ".config", "syncthing")
+        os.makedirs(conf)
+        shutil.copy(self.cfg, conf)
+        res = subprocess.run([sys.executable, "-I", "-"], input=self.asked[1], text=True,
+                             capture_output=True,
+                             env=dict(os.environ, HOME=os.path.join(self.tmp, "home")))
+        said = json.loads(res.stdout)
+        self.assertEqual(said["me"], ME)
+        self.assertEqual(said["peers"][0]["need_items"], 12)
+
+    def test_a_relay_that_cannot_be_asked(self):
+        st = syncthing.library_status(self.library, config=syncthing.Config(self.cfg))
+        for run in (self.relay("", 255, "No route to host"), self.relay("junk"),
+                    self.relay('{"error": "no"}')):
+            with self.assertRaises(syncthing.SyncthingError):
+                syncthing.relay_status("box", st, run=run)
+        with self.assertRaises(syncthing.SyncthingError):
+            syncthing.relay_status("-oProxyCommand=x", st)
 
     def test_not_running(self):
         cfg = syncthing.Config(self.cfg)
@@ -449,6 +492,36 @@ class GarageWindowTests(unittest.TestCase):
         self.win._clicked("garage", "desklamp")
         self.assertNotIn("dark-desk-off", pic.on)
         self.assertIn("dark-card", pic.on)
+
+    def test_sync_shows_both_steps_to_the_phone(self):
+        box, phone, old = (syncthing.Peer(n, n) for n in ("Box", "Phone", "Old"))
+        box.connected = phone.connected = True
+        box.completion, phone.completion, phone.need_items = 100.0, 99.9, 5
+        old.completion = 100.0
+        st = syncthing.Status()
+        st.peers = [old, box]
+        self.settings.set("syncthing", "relay", "box")
+        real = syncthing.library_status, syncthing.rescan, syncthing.relay_status
+
+        def broken(*a):
+            raise syncthing.SyncthingError("no route")
+        try:
+            syncthing.library_status = lambda lib: st
+            syncthing.rescan = lambda lib: True
+            for ask, want in ((lambda h, s: (box, [phone]), ("BOX 100%", "PHONE 99%, 5 TO GO")),
+                              (broken, ("BOX 100%", "COULD NOT ASK BOX"))):
+                syncthing.relay_status = ask
+                self.win.key = 0
+                self.win.key_sync()
+                self.win.job.wait(20000)
+                for _ in range(5):
+                    self.app.processEvents()
+                text = " ".join(" ".join(self.win.screen_lines()).split())
+                for w in want:
+                    self.assertIn(w, text)
+                self.assertNotIn("OLD", text)
+        finally:
+            syncthing.library_status, syncthing.rescan, syncthing.relay_status = real
 
     def test_the_badge_knows_who_it_is(self):
         hit = self.win.stage.spot_under(self.point_of(self.win.console, "badge"))

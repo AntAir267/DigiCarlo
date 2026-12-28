@@ -50,6 +50,11 @@ DEFAULTS = {
         # "latitude, longitude"; empty: the place the time zone is named for.
         "location": "",
     },
+    "syncthing": {
+        # When the phone gets the library from another machine rather than
+        # from this one: that machine's name, as ssh knows it.
+        "relay": "",
+    },
     "video": {
         # Audio that MP4 cannot hold (8-bit PCM and the like) becomes AAC at
         # this rate; the video stream is always copied untouched.
@@ -140,6 +145,10 @@ class Settings:
     @property
     def sounds(self):
         return self.cp.getboolean("window", "sounds", fallback=True)
+
+    @property
+    def relay(self):
+        return self._get("syncthing", "relay").strip()
 
     @property
     def location(self):

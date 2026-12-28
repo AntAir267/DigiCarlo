@@ -8,6 +8,11 @@ folder each still needs. After putting pictures in the library it asks
 Syncthing to look at the folder straight away, so they go now rather than at
 its next scheduled scan.
 
+The phone may not share the folder with this machine at all, but with another
+that passes it on. Then the `relay` setting names that machine as ssh knows
+it, and it is asked too: this file is run there, so its Syncthing's key never
+leaves it.
+
 Nothing here changes Syncthing's settings.
 """
 
@@ -15,6 +20,7 @@ import datetime
 import json
 import os
 import ssl
+import subprocess
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -29,6 +35,7 @@ CONFIGS = [
     "~/snap/syncthing/common/.config/syncthing/config.xml",
 ]
 TIMEOUT = 5
+RELAY_TIMEOUT = 25
 
 
 class SyncthingError(RuntimeError):
@@ -130,6 +137,8 @@ class Peer:
 
 class Status:
     def __init__(self):
+        self.me = None                  # the device asked
+        self.folder_id = None
         self.folder = None              # label
         self.path = None
         self.state = None               # idle, scanning, syncing...
@@ -158,10 +167,13 @@ def library_status(library, config=None, client=None):
     folder = config.folder_for(library)
     if folder is None:
         return None
-    client = client or Client(config)
+    return folder_status(folder, config, client or Client(config))
+
+
+def folder_status(folder, config, client):
     st = Status()
-    st.folder, st.path = folder["label"], folder["path"]
-    me = client.get("/rest/system/status").get("myID")
+    st.folder_id, st.folder, st.path = folder["id"], folder["label"], folder["path"]
+    st.me = me = client.get("/rest/system/status").get("myID")
     fs = client.get("/rest/db/status", folder=folder["id"]) or {}
     st.state = fs.get("state")
     st.files = int(fs.get("localFiles") or 0)
@@ -182,6 +194,62 @@ def library_status(library, config=None, client=None):
         peer.need_bytes = int(comp.get("needBytes") or 0)
         st.peers.append(peer)
     return st
+
+
+# What the relay runs after this file's own text.
+_ON_RELAY = """
+import sys
+def _report(folder_id):
+    config = find_config()
+    folder = next((f for f in config.folders if f["id"] == folder_id), None) if config else None
+    if folder is None:
+        return {"error": "it does not share the folder"}
+    try:
+        st = folder_status(folder, config, Client(config))
+    except SyncthingError as exc:
+        return {"error": str(exc)}
+    return {"me": st.me, "peers": [
+        {"id": p.id, "name": p.name, "connected": p.connected,
+         "last_seen": p.last_seen.astimezone().isoformat() if p.last_seen else None,
+         "completion": p.completion, "need_items": p.need_items,
+         "need_bytes": p.need_bytes} for p in st.peers]}
+print(json.dumps(_report(%s)))
+"""
+
+
+def relay_status(host, st, run=subprocess.run):
+    """What the machine `host` (an ssh name) says of the folder in `st`:
+    (its own Peer in `st` or None, [the Peers it passes the folder on to]).
+    Raises SyncthingError when it cannot be asked."""
+    if not host or host.startswith("-"):
+        raise SyncthingError("not a machine's name: %r" % host)
+    with open(os.path.abspath(__file__), encoding="utf-8") as fh:
+        program = fh.read() + _ON_RELAY % ascii(st.folder_id)
+    try:
+        res = run(["ssh", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8",
+                   host, "python3 -I -"], input=program, capture_output=True,
+                  text=True, timeout=RELAY_TIMEOUT)
+        if res.returncode:
+            raise SyncthingError("%s cannot be asked (%s)" % (
+                host, (res.stderr.strip().splitlines() or ["no answer"])[-1]))
+        said = json.loads(res.stdout.strip().splitlines()[-1])
+    except (OSError, subprocess.TimeoutExpired, ValueError, IndexError) as exc:
+        raise SyncthingError("%s cannot be asked (%s)" % (host, exc))
+    if said.get("error"):
+        raise SyncthingError("%s: %s" % (host, said["error"]))
+    itself = next((p for p in st.peers if p.id == said["me"]), None)
+    known = {st.me} | {p.id for p in st.peers}
+    onward = []
+    for d in said["peers"]:
+        if d["id"] in known:
+            continue
+        peer = Peer(d["id"], d["name"])
+        peer.connected = d["connected"]
+        peer.last_seen = _when(d["last_seen"])
+        peer.completion = d["completion"]
+        peer.need_items, peer.need_bytes = d["need_items"], d["need_bytes"]
+        onward.append(peer)
+    return itself, onward
 
 
 def rescan(library, config=None, client=None):

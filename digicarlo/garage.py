@@ -1067,17 +1067,51 @@ class GarageWindow(win95.Window):
                  "Erasing %s" % src.label)
 
     def key_sync(self):
-        library = self.settings.library
+        library, relay = self.settings.library, self.settings.relay
 
         def work(job, log):
             st = syncthing.library_status(library)
+            hop = None
             if st is not None:
                 syncthing.rescan(library)
-            return st
+                if relay:
+                    try:
+                        hop = syncthing.relay_status(relay, st)
+                    except syncthing.SyncthingError as exc:
+                        log.warn(str(exc))
+            return st, hop
 
-        def done(st):
+        def progress(peer):
+            if peer.completion is None:
+                return "%s: not known." % peer.name
+            if peer.need_items:
+                return "%s %d%%, %d to go." % (peer.name, min(99, int(peer.completion)),
+                                               peer.need_items)
+            return "%s 100%%." % peer.name
+
+        def done(result):
+            st, hop = result
             if st is None:
                 self.say("Syncthing does not share the library folder.")
+                return
+            if relay:
+                # the library goes to the relay, and from there to the phone
+                if hop is None:
+                    self.say(*([progress(p) for p in st.peers if p.connected][:1]
+                               + ["Could not ask %s about the phone." % relay]))
+                    return
+                itself, onward = hop
+                msgs = [progress(itself)] if itself else []
+                if itself and not itself.connected:
+                    msgs = ["%s not connected." % itself.name]
+                for peer in onward[:2]:
+                    msgs.append(progress(peer))
+                    if not peer.connected:
+                        msgs.append("Last seen %s." % peer.last_seen.strftime("%b %d %H:%M")
+                                    if peer.last_seen else "Not connected.")
+                if not onward:
+                    msgs.append("It passes the library on to nobody.")
+                self.say(*msgs)
                 return
             msgs = []
             for peer in st.peers[:2]:

@@ -1,3 +1,11 @@
+digicarlo (1.5.2-1) unstable; urgency=low
+
+  * SYNC can follow the library to a phone that gets it from another
+    machine: name that machine, as ssh knows it, as "relay" under
+    [syncthing], and SYNC shows how much each of the two has.
+
+ -- AntAir267 <185841325+AntAir267@users.noreply.github.com>  Mon, 28 Dec 2026 12:00:00 +0000
+
 digicarlo (1.5.1-1) unstable; urgency=low
 
   * The photo viewer has Turn left and Turn right buttons. A turn is kept
