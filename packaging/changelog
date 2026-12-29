@@ -1,3 +1,10 @@
+digicarlo (1.5.3-1) unstable; urgency=low
+
+  * Cheap cameras on Buildwin's chip, which keep their pictures in PHOTO
+    and VIDEO folders instead of DCIM, are found like any other.
+
+ -- AntAir267 <185841325+AntAir267@users.noreply.github.com>  Mon, 28 Dec 2026 20:00:00 +0000
+
 digicarlo (1.5.2-1) unstable; urgency=low
 
   * SYNC can follow the library to a phone that gets it from another

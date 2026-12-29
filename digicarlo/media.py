@@ -38,6 +38,27 @@ EXIF_WRITABLE = {".jpg", ".jpeg", ".jpe", ".png", ".tif", ".tiff", ".heic",
 MEDIA_ROOTS = ("DCIM", "PRIVATE/AVCHD/BDMV/STREAM", "PRIVATE/M4ROOT/CLIP",
                "MP_ROOT", "AVCHD/BDMV/STREAM")
 
+# Cheap cameras on Buildwin's chip (which calls itself "Media-Player") have no
+# DCIM, just these at the top of the card. The names are too ordinary to go
+# by, so the files in them have to be numbered the chip's way too.
+BUILDWIN_ROOTS = {"PHOTO": re.compile(r"PHO\d{5}\.JPG$", re.IGNORECASE),
+                  "VIDEO": re.compile(r"MOV\d{5}\.AVI$", re.IGNORECASE)}
+
+
+def media_roots(card):
+    """The folders under `card` a camera keeps its pictures and clips in."""
+    found = [r for r in MEDIA_ROOTS if os.path.isdir(os.path.join(card, r))]
+    if found:
+        return found
+    for name, numbered in BUILDWIN_ROOTS.items():
+        try:
+            if any(numbered.match(f) for f in os.listdir(os.path.join(card, name))):
+                found.append(name)
+        except OSError:
+            pass
+    return found
+
+
 QFP_CHUNK = 64 * 1024
 
 # SiPix Blink II raw transfers: the camera's own bytes, decoded by blinky.

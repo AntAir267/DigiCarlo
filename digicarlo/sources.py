@@ -106,7 +106,7 @@ def _human(n):
 def has_media(path):
     if not path or not os.path.isdir(path):
         return False
-    return any(os.path.isdir(os.path.join(path, r)) for r in media.MEDIA_ROOTS)
+    return bool(media.media_roots(path))
 
 
 def find_volumes(log):
@@ -128,7 +128,7 @@ def find_volumes(log):
         mounts = [m for m in (node.get("mountpoints") or []) if m]
         mount = mounts[0] if mounts else None
         if mount and not has_media(mount):
-            log.debug("%s is mounted at %s but has no DCIM; not a camera card"
+            log.debug("%s is mounted at %s but has no camera folders; not a camera card"
                       % (node.get("path"), mount))
             continue
         label = node.get("label") or " ".join(
@@ -275,8 +275,7 @@ def list_media(root, exclude=()):
     media folders (or anywhere under a plain folder), skipping hidden and
     system directories -- including a Mac's .Trashes, whose contents the
     owner already deleted."""
-    roots = [r for r in media.MEDIA_ROOTS
-             if os.path.isdir(os.path.join(root, r))] or [""]
+    roots = media.media_roots(root) or [""]
     exclude = [os.path.abspath(e) for e in exclude if e]
     out = []
     for sub in roots:

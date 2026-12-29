@@ -22,7 +22,7 @@ of shots can be given a date of its own instead.
 
 ```bash
 ./packaging/build-deb.sh
-sudo apt install ./packaging/digicarlo_1.5.2-1_all.deb
+sudo apt install ./packaging/digicarlo_1.5.3-1_all.deb
 ```
 
 That brings in what it needs — `exiftool` to write dates, `ffmpeg` to remux
@@ -145,7 +145,7 @@ those by hand.
 
 | Kind | How it is found | How it is read |
 | --- | --- | --- |
-| Memory card, or a camera in USB-drive mode | `lsblk`; mounted read-only through udisks if the desktop has not mounted it | Copied from `DCIM` (and Sony/Panasonic video folders), skipping `.Trashes` |
+| Memory card, or a camera in USB-drive mode | `lsblk`; mounted read-only through udisks if the desktop has not mounted it | Copied from `DCIM` (and Sony/Panasonic video folders, and the `PHOTO` and `VIDEO` of cheap Buildwin-chip cameras), skipping `.Trashes` |
 | PTP camera | `gphoto2 --auto-detect` | `gphoto2 --get-all-files`, keeping what is new |
 | SiPix StyleCam Blink II | USB `0c77:1011` | Blinky's driver: raw bytes to disk first, whole-image retries, 4 KB prefix reads to spot photos already archived |
 | Any folder | `--from DIR`, or **Folder...** | As a card |

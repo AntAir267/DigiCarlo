@@ -64,6 +64,19 @@ class CardToolTests(unittest.TestCase):
             sources.pull(self.src, self.arc, QUIET, now=D(2026, 9, 23, 14, 0, 0))
         self.arc.reload()
 
+    def test_a_buildwin_camera_has_no_dcim(self):
+        card = os.path.join(self.tmp, "buildwin")
+        make_jpeg(os.path.join(card, "PHOTO", "holiday.jpg"), D(2026, 5, 12))
+        self.assertFalse(sources.has_media(card))        # just someone's folder
+        make_jpeg(os.path.join(card, "PHOTO", "PHO00000.JPG"), D(2026, 5, 12))
+        make_jpeg(os.path.join(card, "elsewhere", "other.jpg"), D(2026, 5, 12))
+        os.makedirs(os.path.join(card, "VIDEO"))
+        with open(os.path.join(card, "VIDEO", "MOV00000.AVI"), "wb") as fh:
+            fh.write(b"RIFF")
+        self.assertTrue(sources.has_media(card))
+        self.assertEqual({rel for rel, *_ in sources.list_media(card)},
+                         {"PHOTO/holiday.jpg", "PHOTO/PHO00000.JPG", "VIDEO/MOV00000.AVI"})
+
     def test_count_new(self):
         self.assertEqual(sources.count_new(self.src, self.arc), (4, 4))
         self.pull()
